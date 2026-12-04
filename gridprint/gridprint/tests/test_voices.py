@@ -1,4 +1,4 @@
-"""Demo voices: the ElevenLabs generator (with a fake client, no key or network) and voice/hum coexistence."""
+"""Demo voices: the ElevenLabs generator (with a fake client, no key or network), and hum under speech."""
 import importlib.util
 import json
 import shutil
@@ -143,16 +143,15 @@ def grid():
 
 
 def test_phone_band_voice_keeps_the_hum_datable(grid):
-    """The demo voices are filtered to the phone band (from 150 Hz), as in make_examples.py, so the hum
-    under them stays readable: no false cuts, and the recording is dated to the second."""
-    voice = signal.sosfiltfilt(signal.butter(6, [150, 3400], btype="band", fs=SR, output="sos"),
+    """The phone call and voicemail demos use telephone-band voices; the hum under them stays readable."""
+    voice = signal.sosfiltfilt(signal.butter(6, [300, 3400], btype="band", fs=SR, output="sos"),
                                _low_voice(210, np.random.default_rng(4)))
     ok, a = _dated(voice, grid, 90_000)
     assert ok and not a["phase_discontinuities"]
 
 
-@pytest.mark.xfail(reason="Known limit: full-range male speech drowns the 100 and 150 Hz harmonics. "
-                          "If this starts passing, the hum tracker has become robust to speech.", strict=False)
 def test_full_range_male_speech_is_datable(grid):
-    ok, _ = _dated(_low_voice(210, np.random.default_rng(4)), grid, 90_000)
-    assert ok
+    """A man's voice puts energy right on the 100 and 150 Hz harmonics. Clean-moment weighting and
+    tracking (enf.py) still read the hum under it: no false cuts, dated to the second."""
+    ok, a = _dated(_low_voice(210, np.random.default_rng(4)), grid, 90_000)
+    assert ok and not a["phase_discontinuities"]

@@ -6,7 +6,7 @@ calls, and they are deterministic, so they can be tested without any model.
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -15,7 +15,7 @@ import numpy as np
 
 from .audio import load_audio, sha256_file
 from .enf import ENFTrace, detect_grid, extract_enf, phase_jumps_multi
-from .match import match, segment_consistency
+from .match import MatchResult, match, segment_consistency
 from .reference import ReferenceSeries, iso, parse_utc
 
 LONDON = ZoneInfo("Europe/London")
@@ -33,6 +33,15 @@ _DSP_CACHE_SIZE = 16
 
 def _local(ts: float) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(LONDON).strftime("%a %d %b %Y, %H:%M:%S %Z")
+
+
+@dataclass
+class Placement:
+    joint: float                          # chance of a placement this good, all pieces together
+    piece: tuple[float, float]            # the anchor piece
+    match: MatchResult                    # the anchor's match
+    placed: dict                          # piece -> MatchResult
+    runner_up: bool = False               # anchored at a runner-up fit rather than the best
 
 
 @dataclass
@@ -132,39 +141,101 @@ class Case:
                 out.append((a2, b2))
         return out or [(t[0], t[-1])]
 
-    def _halves_test(self, refs: list[ReferenceSeries], s: float, e: float) -> dict | None:
-        """Backstop for cuts that left no phase step: place each half of the recording on its own.
+    def _place(self, pieces: list[tuple[float, float]], refs: list[ReferenceSeries], s: float, e: float) -> "Placement":
+        """Place every piece of the recording on the grid record.
 
-        If the halves land at times that disagree, audio is missing between them; a change-point
-        scan then finds where the join is."""
+        Each long-enough piece is tried as the anchor: searched across the whole window at its best fit
+        and, when there are other pieces, at its runner-up fits too. The other pieces are then searched
+        near the anchor, where chance has far fewer places to look. The placement kept is the one chance
+        would be least likely to produce: the anchor's false-match probability (none for a runner-up,
+        which earns no credit on its own) times each other piece's, times the number of placements tried.
+        So a piece whose best fit is a fluke can't drag the others to the wrong time: they only agree
+        with the true one."""
         t, dev = self.trace.t, self.trace.f - self.trace.nominal
-        if t[-1] - t[0] < 80:
-            return None
-        mid = 0.5 * (t[0] + t[-1])
-        A, B = t <= mid, t > mid
-        mA, mB = match(t[A], dev[A], refs, s, e), match(t[B], dev[B], refs, s, e)
         dur = t[-1] - t[0]
-        if mA.false_match_prob <= mB.false_match_prob:
-            anc, oth_sel, first_is_anchor = mA, B, True
-        else:
-            anc, oth_sel, first_is_anchor = mB, A, False
-        ref = anc.ref
-        lo = max(ref.t0, anc.best_start_ts - dur - 1800)
-        hi = min(ref.t_end - dur, anc.best_start_ts + dur + 1800)
-        oth = match(t[oth_sel], dev[oth_sel], ref, lo, hi)
-        d = oth.best_start_ts - anc.best_start_ts
-        if oth.peak_corr < 0.8 or oth.false_match_prob > 1e-3 or abs(d) <= 2:
-            return None
-        sA, sB = (anc.best_start_ts, oth.best_start_ts) if first_is_anchor else (oth.best_start_ts, anc.best_start_ts)
-        rA, rB = ref.at(sA + t), ref.at(sB + t)
-        eA, eB = dev - rA, dev - rB
+        sel = lambda pc: (t >= pc[0]) & (t <= pc[1])
+        anchors = [pc for pc in pieces if pc[1] - pc[0] >= 45] or [max(pieces, key=lambda p: p[1] - p[0])]
+        options: list[tuple[tuple, MatchResult, bool]] = []
+        for pc in anchors:
+            m = match(t[sel(pc)], dev[sel(pc)], refs, s, e)
+            options.append((pc, m, False))
+            if len(pieces) > 1:
+                for cand in m.candidates[1:]:
+                    st = parse_utc(cand["start_utc"]).timestamp()
+                    span = next((r for r in refs if r.t0 <= st + pc[0] and st + pc[1] <= r.t_end), None)
+                    if span is not None:
+                        mc = match(t[sel(pc)], dev[sel(pc)], span, st - 2, st + 2)
+                        options.append((pc, replace(mc, false_match_prob=1.0), True))
+        best = None
+        for pc, ma, runner_up in options:
+            ref, st = ma.ref, ma.best_start_ts
+            joint, placed = ma.false_match_prob, {pc: ma}
+            for other in pieces:
+                if other == pc:
+                    continue
+                lo = max(ref.t0, st - dur - 1800)
+                hi = min(ref.t_end - (other[1] - other[0]), st + dur + 1800)
+                mo = match(t[sel(other)], dev[sel(other)], ref, lo, hi)
+                joint *= mo.false_match_prob
+                placed[other] = mo
+            if best is None or joint < best.joint:
+                best = Placement(joint, pc, ma, placed, runner_up)
+        if len(pieces) > 1:
+            best.joint = min(1.0, best.joint * len(options))
+        return best
+
+    def _change_point(self, ref: ReferenceSeries, sA: float, sB: float) -> float:
+        """Where the recording switches from fitting the grid at start sA to fitting it at sB."""
+        t, dev = self.trace.t, self.trace.f - self.trace.nominal
+        eA, eB = dev - ref.at(sA + t), dev - ref.at(sB + t)
         eA -= np.nanmedian(eA); eB -= np.nanmedian(eB)
         cA = np.concatenate([[0], np.nancumsum(eA ** 2)]); cB = np.concatenate([[0], np.nancumsum(eB ** 2)])
         k = np.arange(10, len(t) - 10)
-        cost = cA[k] + (cB[-1] - cB[k])
-        c = float(t[k[int(np.argmin(cost))]])
-        return {"t_s": round(c, 1), "found_by": "timeline change-point (halves placed at different times)",
-                "seconds_missing": round(sB - sA, 1)}
+        return float(t[k[int(np.argmin(cA[k] + (cB[-1] - cB[k])))]])
+
+    def _split_test(self, refs: list[ReferenceSeries], s: float, e: float) -> dict | None:
+        """Backstop for cuts that left no phase step (a splice in the middle of speech, say).
+
+        Split the recording in two at a few points and place both parts. Where they fit the grid at
+        times that disagree, a change-point scan finds the join; the clean pieces either side of it are
+        then placed again, and the cut is accepted only if chance would rarely produce that placement
+        (allowing for every split tried)."""
+        t = self.trace.t
+        dur = t[-1] - t[0]
+        if dur < 80:
+            return None
+        fracs = (1 / 3, 1 / 2, 2 / 3)
+        best, joins = None, []
+        for fr in fracs:
+            c = t[0] + fr * dur
+            A, B = (float(t[0]), c - 2.0), (c + 2.0, float(t[-1]))
+            if min(A[1] - A[0], B[1] - B[0]) < 30:
+                continue
+            pl = self._place([A, B], refs, s, e)
+            mA, mB = pl.placed[A], pl.placed[B]
+            if abs(mB.best_start_ts - mA.best_start_ts) <= 2 or min(mA.peak_corr, mB.peak_corr) < 0.7:
+                continue
+            join = self._change_point(mA.ref, mA.best_start_ts, mB.best_start_ts)
+            if any(abs(join - j) < 3 for j in joins):
+                continue  # this join was already tested
+            joins.append(join)
+            A2, B2 = (float(t[0]), join - CUT_MARGIN_S), (join + CUT_MARGIN_S, float(t[-1]))
+            if min(A2[1] - A2[0], B2[1] - B2[0]) < 20:
+                continue
+            pl2 = self._place([A2, B2], refs, s, e)
+            m2A, m2B = pl2.placed[A2], pl2.placed[B2]
+            gap = m2B.best_start_ts - m2A.best_start_ts
+            joint = min(1.0, pl2.joint * len(fracs))
+            if abs(gap) <= 2 or min(m2A.peak_corr, m2B.peak_corr) < 0.8 or joint > 1e-3:
+                continue
+            measured = all(pc == pl2.piece or pl2.placed[pc].false_match_prob <= 0.01 for pc in (A2, B2))
+            if best is None or joint < best[0]:
+                best = (joint, join, gap if measured else None)
+        if best is None:
+            return None
+        _, join, gap = best
+        return {"t_s": round(float(join), 1), "found_by": "timeline change-point (the two parts fit the grid at different times)",
+                "seconds_missing": None if gap is None else round(float(gap), 1)}
 
     # ------------------------------------------------------------------ tool: match_grid
     def match_grid(self, start_utc: str, end_utc: str) -> dict:
@@ -182,59 +253,52 @@ class Case:
         t, dev = self.trace.t, self.trace.f - self.trace.nominal
         self.timeline_cuts = []  # timeline cuts are specific to this search window
 
-        def anchor_on(pieces):
-            """Search the whole window with each long-enough piece; keep the most distinctive."""
-            best = None
-            for pc in pieces:
-                if pc[1] - pc[0] < 45 and len(pieces) > 1:
-                    continue
-                ps = (t >= pc[0]) & (t <= pc[1])
-                mr = match(t[ps], dev[ps], refs, s, e)
-                if best is None or mr.false_match_prob < best[1].false_match_prob:
-                    best = (pc, mr)
-            if best is None:  # every piece is short: fall back to the longest
-                pc = max(pieces, key=lambda p: p[1] - p[0])
-                ps = (t >= pc[0]) & (t <= pc[1])
-                best = (pc, match(t[ps], dev[ps], refs, s, e))
-            return best
-
         pieces = self._pieces()
-        longest, anchor = anchor_on(pieces)
-        if len(pieces) == 1 and anchor.false_match_prob > 0.01 and not self.timeline_cuts:
-            cut = self._halves_test(refs, s, e)
+        pl = self._place(pieces, refs, s, e)
+        suspect = len(pieces) == 1 and not self.timeline_cuts and (
+            pl.joint > 0.01  # no confident fit as one piece: perhaps it isn't one piece
+            or any(sg["status"] == "displaced" for sg in segment_consistency(t, dev, pl.match.ref, pl.match.best_start_ts)))
+        if suspect:  # a confident fit can still hide a cut: parts of it landing elsewhere give it away
+            cut = self._split_test(refs, s, e)
             if cut:
                 self.timeline_cuts.append(cut)
                 pieces = self._pieces()
-                longest, anchor = anchor_on(pieces)
+                pl = self._place(pieces, refs, s, e)
+        joint, longest, anchor = pl.joint, pl.piece, pl.match
         ref = anchor.ref  # the span the recording was placed in; everything after works within it
 
         piece_results = []
-        joint = anchor.false_match_prob
-        dur = t[-1] - t[0]
         for a, b in pieces:
-            ps = (t >= a) & (t <= b)
-            if (a, b) == longest:
-                mr = anchor
-            else:  # local search around the anchor: far fewer trials, so short pieces can still be placed
-                mr = match(t[ps], dev[ps], ref, max(ref.t0, anchor.best_start_ts - dur - 1800),
-                           min(ref.t_end - (b - a), anchor.best_start_ts + dur + 1800))
-                joint *= mr.false_match_prob
+            mr = pl.placed[(a, b)]
             piece_results.append({
                 "recording_from_s": round(float(a), 1), "recording_to_s": round(float(b), 1),
                 "implied_recording_start_utc": iso(mr.best_start_ts), "_ts": mr.best_start_ts,
                 "correlation": round(mr.peak_corr, 3), "significance_sigma": round(mr.sigma, 1),
                 "false_match_probability": float(f"{mr.false_match_prob:.3g}"),
-                "role": "anchor (searched whole window)" if (a, b) == longest else "placed near anchor",
+                "role": ("placed near anchor" if (a, b) != longest else
+                         "anchor (a runner-up fit the other pieces agree with)" if pl.runner_up else
+                         "anchor (searched whole window)"),
             })
+        # A piece is placed confidently if it is the anchor, or chance would rarely put it where it landed.
+        # Only confidently placed pieces may say how much audio is missing, or when the recording began.
+        sure = [(a, b) == longest or pl.placed[(a, b)].false_match_prob <= 0.01 for a, b in pieces]
         gaps = []
-        for p, q in zip(piece_results[:-1], piece_results[1:]):
+        for n_b, (p, q) in enumerate(zip(piece_results[:-1], piece_results[1:])):
             d = q["_ts"] - p["_ts"]
-            if abs(d) > 2:
-                gaps.append({"at_recording_s": round(p["recording_to_s"] + CUT_MARGIN_S, 1),
+            at = round(p["recording_to_s"] + CUT_MARGIN_S, 1)
+            if not (sure[n_b] and sure[n_b + 1]):
+                gaps.append({"at_recording_s": at, "seconds_missing": None, "seconds_overlapping_or_reordered": None,
+                             "amount_unknown": True})
+            elif abs(d) > 2:
+                gaps.append({"at_recording_s": at,
                              "seconds_missing": round(float(d), 1) if d > 0 else None,
                              "seconds_overlapping_or_reordered": round(float(-d), 1) if d < 0 else None})
         # When the recording really started: the first piece's implied start, if it was placed confidently.
-        first_start = piece_results[0]["_ts"] if piece_results[0]["correlation"] >= 0.6 else anchor.best_start_ts
+        # If audio before a cut couldn't be placed, the start is uncertain, and so is the claim about it.
+        start_known = sure[0] and piece_results[0]["correlation"] >= 0.6
+        first_start = piece_results[0]["_ts"] if start_known else anchor.best_start_ts
+        if not start_known:
+            joint = max(joint, pl.placed[pieces[0]].false_match_prob)
         for p in piece_results:
             p.pop("_ts")
 
@@ -247,6 +311,7 @@ class Case:
             "best_recording_start_utc": iso(first_start),
             "best_recording_start_london": _local(first_start),
             "combined_false_match_probability": float(f"{joint:.3g}"),
+            "start_uncertain": not start_known,
             "searched_utc": [iso(s), iso(e)],
             "anchor_piece_s": [round(float(longest[0]), 1), round(float(longest[1]), 1)],
             "anchor": anchor.summary(),

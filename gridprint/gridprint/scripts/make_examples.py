@@ -8,9 +8,8 @@ separately (examples/ground_truth.json) so the app never sees it.
   python scripts/make_examples.py --voice me.wav     # use your own voice (record ~4 minutes)
   python scripts/make_examples.py --no-voices        # speech-like noise even if voices/ has tracks
 
-Voices are filtered to the band phone audio uses (from 150 Hz; calls and voicemail 300-3400 Hz).
-Full-range speech, especially a man's voice, sits right on the hum's 100 and 150 Hz harmonics and
-drowns the hum Gridprint reads; see the README's limits.
+Voices in the room (the voice note, the meeting, the whistleblower) stay full-range. The phone call and
+the voicemail are filtered to the telephone band (300-3400 Hz), because that's how phone audio sounds.
 """
 import argparse
 import json
@@ -42,15 +41,15 @@ ref = max(refs, key=len)
 rng = np.random.default_rng(a.seed)
 SR, DUR = 8000, 210  # 8 kHz keeps the files small; the hum lives below 200 Hz
 VOICES = ROOT / "voices"
-BAND_LOW_HZ = {"alibi": 300, "ceo-voicemail": 300}  # phone calls and voicemail: the telephone band; others from 150 Hz
+PHONE_CASES = {"alibi", "ceo-voicemail"}  # heard down a phone line: the telephone band, 300-3400 Hz
 own_voice = load_audio(a.voice, target_sr=SR) if a.voice else None
 voiced: set[str] = set()
 
 
 def bed(name: str, seconds: float | None) -> np.ndarray | None:
     """The speech for one case: voices/<name>.wav if make_voices.py made it, else your --voice recording,
-    else None (speech-like noise). Filtered to the phone band, then padded with silence or trimmed to
-    `seconds` (None keeps its own length). Never looped: a loop's seam looks like a splice."""
+    else None (speech-like noise). Phone cases are filtered to the telephone band. Padded with silence or
+    trimmed to `seconds` (None keeps its own length); never looped, since a loop's seam looks like a splice."""
     path = VOICES / f"{name}.wav"
     if not a.no_voices and path.exists():
         x, sr = load_audio(path)
@@ -61,7 +60,8 @@ def bed(name: str, seconds: float | None) -> np.ndarray | None:
         return None
     if sr != SR:
         x = signal.resample_poly(x, SR, sr)
-    x = signal.sosfiltfilt(signal.butter(6, [BAND_LOW_HZ.get(name, 150), 3400], btype="band", fs=SR, output="sos"), x)
+    if name in PHONE_CASES:
+        x = signal.sosfiltfilt(signal.butter(6, [300, 3400], btype="band", fs=SR, output="sos"), x)
     n = len(x) if seconds is None else int(seconds * SR)
     return np.concatenate([x[:n], np.zeros(max(0, n - len(x)))])
 

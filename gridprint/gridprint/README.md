@@ -65,15 +65,18 @@ python scripts/make_examples.py                # rebuild the demo cases with the
 
 `make_voices.py` picks voices from your ElevenLabs account to match each speaker's accent, gender and age; put a `voice_id` into `script.json` to choose one yourself (`--list-voices` shows what you have). The whole set is about 9,900 characters, about 5,000 credits on the default Flash v2.5 model, which fits the free plan's 10,000 a month. Lines are saved in `voices/cache/`, so reruns only pay for lines you change. Commit the finished tracks in `voices/` and anyone can rebuild the demo cases without a key.
 
-The voices are filtered to the band phone audio uses (from 150 Hz; the call and the voicemail get the telephone band, 300–3400 Hz). That's deliberate: full-range speech, especially a man's voice, sits right on the hum's 100 and 150 Hz harmonics and drowns it (see the limits below).
+Voices in the room (the voice note, the meeting, the whistleblower) stay full-range; the phone call and the voicemail use the telephone band, 300–3400 Hz, because that's how phone audio sounds.
 
 ## How it works
 
-1. **Extract the hum** (`gridprint/enf.py`). The audio is reduced to 1 kHz. Every second, the spectrum is zoomed in on the 50, 100 and 150 Hz harmonics (chirp-z transform), and the peak is refined by interpolation. The harmonics are combined, weighted by signal-to-noise, because phones filter out 50 Hz and the higher harmonics often carry the signal.
+1. **Extract the hum** (`gridprint/enf.py`). The audio is reduced to 1 kHz, and every second the spectrum is zoomed in on the 50, 100 and 150 Hz harmonics (chirp-z transform). Speech is the hard part: a man's voice puts more energy on 100 and 150 Hz than the hum has. Three techniques keep the hum readable:
+   - **Clean-moment weighting.** Speech is sparse in time and frequency, so even mid-sentence the band around a harmonic is often quiet for a moment. Each harmonic's samples are weighted by the inverse of the local power around it, the maximum-likelihood way to fit a steady tone in noise whose loudness changes. The estimate leans on pauses and gaps.
+   - **Spectrum combining** ([Hajj-Ahmad, Garg & Wu, 2013](https://dblp.org/rec/journals/spl/Hajj-AhmadGW13)). Each harmonic's spectrum is divided by its own noise floor and the harmonics are added on a common axis, so a tone present at several harmonics stands out where a voice at one doesn't.
+   - **Dynamic-programming tracking** (as in [Ojowu et al., 2012](https://people.kth.se/~johan79/papers/OjowuKLL2012.pdf) and [Zhu et al., 2020](https://arxiv.org/abs/2005.06686)). Instead of taking each second's loudest peak, a Viterbi search finds the strongest path that moves no faster than a grid frequency can, so a voice sweeping past can't pull the track away.
 2. **Match it to the grid** (`gridprint/match.py`). The hum slides along every month of one-second grid data loaded, a day at a time, using overlap-add convolution, so memory use stays flat however many months there are. Each match is judged against every other alignment, then corrected for the look-elsewhere effect (searching a month gives chance thousands of tries; a year, millions). The result is a false-match probability, shown as plain odds.
-3. **Check for edits** (`gridprint/enf.py`, `gridprint/forensics.py`). There are two independent methods:
-   - **Phase jumps.** A cut makes the hum's phase jump, and it only counts when several harmonics agree.
-   - **Timeline placement.** Each part of the recording is placed on the grid timeline separately. Parts that don't join up reveal missing audio, and a change-point scan measures how much.
+3. **Check for edits** (`gridprint/enf.py`, `gridprint/forensics.py`). Two independent methods:
+   - **Phase jumps.** A cut makes the hum's phase jump. It counts when several harmonics agree and at least one saw it in a quiet band, because a voice can briefly make the phase slip in a busy one.
+   - **Timeline placement.** Each part of the recording is placed on the grid timeline separately. Parts that don't join up reveal missing audio, and a change-point scan measures how much. This also finds cuts made in the middle of speech: the recording is split at a few points, and if the parts fit the grid at different times, the join is located and the clean pieces either side are placed again. A short part whose own fit could be chance doesn't get to decide when the recording began or how much is missing: Gridprint says that's uncertain.
 4. **Investigate and explain** (`gridprint/agent.py`). Nemotron calls these tools through Nebius Token Factory, using OpenAI-compatible tool calling. It also uses Tavily to look up when an event named in a claim happened. It tests the claimed time first, widens the search if the claim fails, and writes the report. The model never touches the audio, and every number comes from tested code.
 5. **Show the evidence** (`server.py`, `web/`). A FastAPI server streams each step to the browser as it happens. The front end is plain HTML, CSS and JavaScript, with light and dark modes and no build step. Every report records the file's SHA-256 fingerprint, the data used and the searches run, so another analyst can check the work.
 
@@ -107,11 +110,27 @@ Past either AI limit, the analysis still runs in full; only the written report s
 ## Testing
 
 ```bash
-python -m pytest -q                         # 27 tests and 1 known limit: physics, statistics, server, security, messy data, many months, voices
+python -m pytest -q                         # 33 tests: physics, statistics, server, security, messy data, many months, voices, noise
 python scripts/evaluate.py --trials 40      # accuracy on random recordings hidden in the grid data
 ```
 
 The five demo cases are checked when they're built, so the walkthrough shows each feature clearly. `evaluate.py` measures accuracy on random, unchecked trials.
+
+### Accuracy under noise
+
+A benchmark of 26 conditions (12 trials each) hid the grid's hum under speech-band noise, full-range men's and women's voices, phone calls, faint hum, 60 Hz grids, cuts and no hum at all, and compared this version with the previous one:
+
+| | Before | After |
+|---|---|---|
+| Recordings dated correctly | 62 / 312 | 184 / 312 |
+| Under a man's full-range voice | hum not found (0 / 12) | 11 / 12 |
+| Under a woman's full-range voice | 0 / 12 | 11 / 12 |
+| Faint hum (56 dB below the speech) | 5 / 12 | 9 / 12 |
+| Cut in the middle of speech, found and dated | 0 / 12 | 8 / 12 |
+| False cuts, strong hum under speech | 11-12 / 12 | 0 / 12 |
+| False hum found in speech with no hum | 0 / 12 | 0 / 12 |
+
+On `evaluate.py`'s own trials (three seeds, 180 recordings with speech-band noise), timestamps recovered rose from 131 to 142, and every one of the 85 results reported with odds of a coincidence below 1 in 100 was correct.
 
 ## Limits, stated plainly
 
@@ -119,7 +138,7 @@ The five demo cases are checked when they're built, so the walkthrough shows eac
 - Short recordings (under about 2 minutes) may not be unique within the grid data searched, and the more data is loaded, the longer a recording needs to be to stand out: a year gives chance about twelve times more tries than a month. When a claim names a date, Gridprint tests that day first, which needs far less luck to mean something. The odds of a coincidence say so honestly.
 - A skilled forger could add an artificial hum, but matching it to the real grid record second by second is much harder.
 - The demo cases are synthesised: real grid frequency hidden under fictional dialogue spoken by ElevenLabs voices (or speech-band noise, if you haven't generated voices), which is the standard way ENF methods are tested. Real field recordings vary more.
-- Full-range speech can drown the hum. A man's voice puts energy right on the 100 and 150 Hz harmonics Gridprint reads. In testing, a full-range male voice over a hum 40 dB down left recordings undatable; the same voice filtered like phone audio (from 150 Hz) was dated every time. Phone calls and many phone recordings are band-limited like this anyway.
+- Speech makes cuts harder to see. Gridprint reads the hum under speech, including men's voices at full range, but a cut made in the middle of speech leaves no clean phase step. It's found from the timeline instead, when the parts either side are long enough to place (about two in three such cuts in testing). If the audio before a cut is too short to place, Gridprint says the start time is uncertain rather than guessing.
 - Gridprint is an investigative aid, not an accredited forensic examination.
 
 ## Data and licence

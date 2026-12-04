@@ -301,6 +301,9 @@ class Analyst:
         lines += ["", "## Was it edited?"]
         if e.get("edit_suspected"):
             gaps = [g for g in (m or {}).get("edits_implied_by_timeline", []) if g.get("seconds_missing")]
+            for g in [g for g in (m or {}).get("edits_implied_by_timeline", []) if g.get("amount_unknown")]:
+                lines.append(f"- Audio is missing {narrate.mmss(g['at_recording_s'])} into the file; "
+                             "the part around it is too short to measure how much.")
             for g in gaps:
                 lines.append(f"- About {g['seconds_missing']:.0f} seconds of audio are missing, "
                              f"{narrate.mmss(g['at_recording_s'])} into the file.")

@@ -13,7 +13,6 @@ import io
 import json
 import urllib.request
 import zipfile
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,19 +24,68 @@ ELEXON_FREQ = "https://data.elexon.co.uk/bmrs/api/v1/system/frequency"
 MISSING = -32768
 
 
-@dataclass
+def to_mhz(dev_hz) -> np.ndarray:
+    """Hertz from nominal (NaN for gaps) -> int16 millihertz (MISSING for gaps)."""
+    v = np.asarray(dev_hz, dtype=np.float64)
+    ok = np.isfinite(v) & (np.abs(v) < 32.0)
+    return np.where(ok, np.round(np.where(ok, v, 0.0) * 1000), MISSING).astype(np.int16)
+
+
+class HzView:
+    """Read-only view of int16 millihertz as float64 hertz, converted only for the part you slice.
+
+    Grid data is held in memory as int16 (2 bytes a second: a year is ~63 MB) instead of float64
+    (8 bytes: a year would be ~250 MB, half the free hosting tier). Slicing gives float64 with NaN
+    for gaps, exactly as before, so `ref.dev_hz[i:j]` works unchanged everywhere."""
+    __slots__ = ("_m",)
+
+    def __init__(self, mhz: np.ndarray):
+        self._m = mhz
+
+    def __len__(self) -> int:
+        return len(self._m)
+
+    @property
+    def shape(self) -> tuple:
+        return self._m.shape
+
+    def __getitem__(self, k):
+        v = self._m[k]
+        if np.ndim(v) == 0:
+            return float("nan") if v == MISSING else float(v) / 1000.0
+        out = v.astype(np.float64)
+        out[v == MISSING] = np.nan
+        out /= 1000.0
+        return out
+
+    def __array__(self, dtype=None, copy=None):
+        a = self[:]
+        return a if dtype is None else a.astype(dtype)
+
+
 class ReferenceSeries:
-    grid: str            # e.g. "GB"
-    nominal: int         # 50 or 60
-    t0: int              # unix seconds (UTC) of first sample
-    step_s: int          # sample spacing in seconds
-    dev_hz: np.ndarray   # frequency minus nominal, float64, NaN for gaps
-    source: str
-    synthetic: bool = False
+    """One continuous stretch of grid-frequency readings at a fixed spacing.
+
+    grid: e.g. "GB"; nominal: 50 or 60; t0: unix seconds (UTC) of the first sample; step_s: spacing;
+    dev_hz: frequency minus nominal in Hz (NaN for gaps), stored internally as int16 millihertz."""
+
+    def __init__(self, grid: str, nominal: int, t0: int, step_s: int, dev_hz, source: str,
+                 synthetic: bool = False, *, mhz: np.ndarray | None = None):
+        self.grid, self.nominal, self.t0, self.step_s = grid, int(nominal), int(t0), int(step_s)
+        self.source, self.synthetic = source, bool(synthetic)
+        self.mhz = np.ascontiguousarray(mhz, dtype=np.int16) if mhz is not None else to_mhz(dev_hz)
+        self._valid_fraction: float | None = None
+
+    @property
+    def dev_hz(self) -> HzView:
+        return HzView(self.mhz)
+
+    def __len__(self) -> int:
+        return len(self.mhz)
 
     @property
     def t_end(self) -> int:
-        return self.t0 + self.step_s * (len(self.dev_hz) - 1)
+        return self.t0 + self.step_s * (len(self.mhz) - 1)
 
     def index_of(self, ts: float) -> int:
         return int(round((ts - self.t0) / self.step_s))
@@ -47,33 +95,108 @@ class ReferenceSeries:
 
     def window(self, start_ts: float, end_ts: float) -> tuple[int, np.ndarray]:
         i0 = max(0, self.index_of(start_ts))
-        i1 = min(len(self.dev_hz), self.index_of(end_ts) + 1)
+        i1 = min(len(self.mhz), self.index_of(end_ts) + 1)
         return i0, self.dev_hz[i0:i1]
 
+    def at(self, ts) -> np.ndarray:
+        """Readings (Hz from nominal) at the given UTC times; NaN outside the data or in gaps."""
+        idx = np.rint((np.asarray(ts, dtype=np.float64) - self.t0) / self.step_s).astype(np.int64)
+        inside = (idx >= 0) & (idx < len(self.mhz))
+        out = np.full(idx.shape, np.nan)
+        out[inside] = self.dev_hz[idx[inside]]
+        return out
+
+    @property
+    def valid_fraction(self) -> float:
+        if self._valid_fraction is None:
+            self._valid_fraction = float((self.mhz != MISSING).mean()) if len(self.mhz) else 0.0
+        return self._valid_fraction
+
     def coverage(self) -> dict:
-        valid = np.isfinite(self.dev_hz)
         return {
             "grid": self.grid, "nominal_hz": self.nominal, "source": self.source,
             "synthetic": self.synthetic, "resolution_s": self.step_s,
             "from_utc": iso(self.t0), "to_utc": iso(self.t_end),
-            "valid_fraction": round(float(valid.mean()), 4),
+            "days": round(len(self.mhz) * self.step_s / 86400, 1),
+            "valid_fraction": round(self.valid_fraction, 4),
         }
 
     # ---- persistence: compact int16 millihertz, a month of 1 s data is ~3 MB compressed
     def save(self, path: str | Path) -> None:
-        mhz = np.where(np.isfinite(self.dev_hz), np.round(self.dev_hz * 1000), MISSING).astype(np.int16)
-        np.savez_compressed(path, mhz=mhz, meta=json.dumps({
+        np.savez_compressed(path, mhz=self.mhz, meta=json.dumps({
             "grid": self.grid, "nominal": self.nominal, "t0": self.t0, "step_s": self.step_s,
             "source": self.source, "synthetic": self.synthetic}))
 
     @classmethod
     def load(cls, path: str | Path) -> "ReferenceSeries":
-        z = np.load(path, allow_pickle=False)
-        meta = json.loads(str(z["meta"]))
-        mhz = z["mhz"].astype(np.float64)
-        mhz[z["mhz"] == MISSING] = np.nan
-        return cls(meta["grid"], meta["nominal"], meta["t0"], meta["step_s"], mhz / 1000.0,
-                   meta["source"], meta.get("synthetic", False))
+        with np.load(path, allow_pickle=False) as z:
+            meta = json.loads(str(z["meta"]))
+            mhz = z["mhz"].astype(np.int16)
+        return cls(meta["grid"], meta["nominal"], meta["t0"], meta["step_s"], None,
+                   meta["source"], meta.get("synthetic", False), mhz=mhz)
+
+
+# --------------------------------------------------------------------------- joining files into spans
+
+MERGE_GAP_S = 3 * 86400  # files closer than this are joined; the gap between them reads as missing data
+
+
+def _merged_source(sources: list[str]) -> str:
+    """'NESO historic frequency (2025-01)' x 12 -> 'NESO historic frequency (2025-01 to 2025-12, 12 files)'."""
+    uniq = list(dict.fromkeys(sources))
+    if len(uniq) == 1:
+        return uniq[0]
+    import re
+    parts = [re.fullmatch(r"(.*) \((.*)\)", s) for s in uniq]
+    if all(parts) and len({p.group(1) for p in parts}) == 1:
+        return f"{parts[0].group(1)} ({parts[0].group(2)} to {parts[-1].group(2)}, {len(uniq)} files)"
+    return "; ".join(uniq)
+
+
+def merge_references(refs: list[ReferenceSeries], max_gap_s: int = MERGE_GAP_S) -> list[ReferenceSeries]:
+    """Join separately saved files (one per month, say) into continuous spans.
+
+    Files are joined when they share grid, nominal frequency, resolution and test/real status, line
+    up on the same sample clock, and overlap or sit within max_gap_s of each other. That lets a
+    search, or a single recording, run straight across a month boundary. Where files overlap, the
+    earlier file's readings win unless they are missing. Files further apart stay separate spans,
+    and the matcher searches them all."""
+    groups: dict[tuple, list[ReferenceSeries]] = {}
+    for r in refs:
+        groups.setdefault((r.grid, r.nominal, r.step_s, r.synthetic), []).append(r)
+    out: list[ReferenceSeries] = []
+    for (_, _, step, _), rs in groups.items():
+        rs = sorted(rs, key=lambda r: r.t0)
+        spans: list[list[ReferenceSeries]] = [[rs[0]]]
+        for r in rs[1:]:
+            end = max(x.t_end for x in spans[-1])
+            if r.t0 <= end + max_gap_s and (r.t0 - spans[-1][0].t0) % step == 0:
+                spans[-1].append(r)
+            else:
+                spans.append([r])
+        for span in spans:
+            if len(span) == 1:
+                out.append(span[0])
+                continue
+            t0, t_end = span[0].t0, max(x.t_end for x in span)
+            mhz = np.full((t_end - t0) // step + 1, MISSING, dtype=np.int16)
+            for r in span:
+                i = (r.t0 - t0) // step
+                seg = mhz[i:i + len(r.mhz)]
+                fill = (seg == MISSING) & (r.mhz != MISSING)
+                seg[fill] = r.mhz[fill]
+            first = span[0]
+            out.append(ReferenceSeries(first.grid, first.nominal, t0, step, None,
+                                       _merged_source([r.source for r in span]), first.synthetic, mhz=mhz))
+    return sorted(out, key=lambda r: (r.synthetic, r.nominal, r.step_s, r.t0))
+
+
+def load_directory(path: str | Path) -> list[ReferenceSeries]:
+    """Every .npz in a folder, joined into spans. Real data wins: test data is dropped if any is present."""
+    refs = [ReferenceSeries.load(p) for p in sorted(Path(path).glob("*.npz"))]
+    if any(not r.synthetic for r in refs):
+        refs = [r for r in refs if not r.synthetic]
+    return merge_references(refs)
 
 
 def iso(ts: float) -> str:
@@ -174,8 +297,10 @@ def load_csv_file(path: str | Path) -> ReferenceSeries:
     return neso_from_csv_bytes(path.read_bytes(), path.stem)
 
 
-def fetch_neso_month(year: int, month: int) -> ReferenceSeries:
-    url = neso_month_urls().get(f"{year}-{month}")
+def fetch_neso_month(year: int, month: int, urls: dict[str, str] | None = None) -> ReferenceSeries:
+    """One month of NESO 1 s data. Pass `urls` (from neso_month_urls) when fetching several months,
+    so NESO's catalogue is only downloaded once."""
+    url = (urls if urls is not None else neso_month_urls()).get(f"{year}-{month}")
     if not url:
         raise LookupError(f"Couldn't find NESO's file for {year}-{month:02d} automatically. Download it from "
                           "https://www.neso.energy/data-portal/system-frequency-data and run: "

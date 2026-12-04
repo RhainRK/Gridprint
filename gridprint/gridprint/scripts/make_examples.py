@@ -19,7 +19,7 @@ from scipy.io import wavfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gridprint.audio import load_audio  # noqa: E402
-from gridprint.reference import ReferenceSeries, synthetic_grid  # noqa: E402
+from gridprint.reference import ReferenceSeries, merge_references, synthetic_grid  # noqa: E402
 from gridprint.synth import make_recording, speechlike, to_int16  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -28,9 +28,9 @@ ap.add_argument("--seed", type=int, default=11)
 a = ap.parse_args()
 
 refs = [ReferenceSeries.load(p) for p in sorted((ROOT / "data").glob("*.npz"))]
-refs = [r for r in refs if not r.synthetic] or refs
+refs = merge_references([r for r in refs if not r.synthetic] or refs)  # consecutive months become one span
 refs = [r for r in refs if r.step_s == 1] or [synthetic_grid(datetime(2025, 1, 1, tzinfo=timezone.utc), 31 * 86400)]
-ref = max(refs, key=lambda r: len(r.dev_hz))
+ref = max(refs, key=len)
 rng = np.random.default_rng(a.seed)
 SR, DUR = 8000, 210  # 8 kHz keeps the files small; the hum lives below 200 Hz
 voice = None

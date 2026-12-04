@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gridprint.enf import extract_enf, phase_jumps_multi, detect_grid  # noqa: E402
 from gridprint.forensics import Case  # noqa: E402
-from gridprint.reference import ReferenceSeries, iso, synthetic_grid  # noqa: E402
+from gridprint.reference import ReferenceSeries, merge_references, iso, synthetic_grid  # noqa: E402
 from gridprint.synth import make_recording  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -26,9 +26,9 @@ ap.add_argument("--seed", type=int, default=0)
 a = ap.parse_args()
 
 refs = [ReferenceSeries.load(p) for p in sorted((ROOT / "data").glob("*.npz"))]
-refs = [r for r in refs if not r.synthetic] or refs
+refs = merge_references([r for r in refs if not r.synthetic] or refs)  # consecutive months become one span
 refs = [r for r in refs if r.step_s == 1] or [synthetic_grid(datetime(2025, 1, 1, tzinfo=timezone.utc), 31 * 86400)]
-ref = max(refs, key=lambda r: len(r.dev_hz))
+ref = max(refs, key=len)
 rng = np.random.default_rng(a.seed)
 SR = 8000
 print(f"Reference: {ref.source}, {iso(ref.t0)} to {iso(ref.t_end)} ({len(ref.dev_hz) / 86400:.1f} days)\n")

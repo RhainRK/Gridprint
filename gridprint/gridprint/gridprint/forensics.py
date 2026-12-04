@@ -103,16 +103,22 @@ class Case:
         return {"references": [r.coverage() for r in self.references],
                 "live_source": "Elexon FREQ (GB, ~15 s resolution) can be fetched for recent windows if enabled."}
 
-    def _pick_ref(self, start_ts: float, end_ts: float) -> ReferenceSeries | None:
+    def _refs_for(self, start_ts: float, end_ts: float) -> list[ReferenceSeries]:
+        """Spans to search: those at the recording's grid frequency that overlap the window, at the one
+        resolution covering most of it (finer data wins a tie). Several months of 1 s data, saved as
+        separate files, arrive here already joined into spans; any that are not joined are all searched."""
         nom = self.grid["nominal_hz"]
-        best, best_overlap = None, 0.0
+        by_step: dict[int, list[tuple[float, ReferenceSeries]]] = {}
         for r in self.references:
             if r.nominal != nom:
                 continue
             ov = min(end_ts, r.t_end) - max(start_ts, r.t0)
-            if ov > best_overlap:
-                best, best_overlap = r, ov
-        return best
+            if ov > 0:
+                by_step.setdefault(r.step_s, []).append((ov, r))
+        if not by_step:
+            return []
+        step = max(by_step, key=lambda k: (sum(o for o, _ in by_step[k]), -k))
+        return sorted((r for _, r in by_step[step]), key=lambda r: r.t0)
 
     def _pieces(self) -> list[tuple[float, float]]:
         t = self.trace.t
@@ -126,7 +132,7 @@ class Case:
                 out.append((a2, b2))
         return out or [(t[0], t[-1])]
 
-    def _halves_test(self, ref: ReferenceSeries, s: float, e: float) -> dict | None:
+    def _halves_test(self, refs: list[ReferenceSeries], s: float, e: float) -> dict | None:
         """Backstop for cuts that left no phase step: place each half of the recording on its own.
 
         If the halves land at times that disagree, audio is missing between them; a change-point
@@ -136,12 +142,13 @@ class Case:
             return None
         mid = 0.5 * (t[0] + t[-1])
         A, B = t <= mid, t > mid
-        mA, mB = match(t[A], dev[A], ref, s, e), match(t[B], dev[B], ref, s, e)
+        mA, mB = match(t[A], dev[A], refs, s, e), match(t[B], dev[B], refs, s, e)
         dur = t[-1] - t[0]
         if mA.false_match_prob <= mB.false_match_prob:
             anc, oth_sel, first_is_anchor = mA, B, True
         else:
             anc, oth_sel, first_is_anchor = mB, A, False
+        ref = anc.ref
         lo = max(ref.t0, anc.best_start_ts - dur - 1800)
         hi = min(ref.t_end - dur, anc.best_start_ts + dur + 1800)
         oth = match(t[oth_sel], dev[oth_sel], ref, lo, hi)
@@ -149,8 +156,7 @@ class Case:
         if oth.peak_corr < 0.8 or oth.false_match_prob > 1e-3 or abs(d) <= 2:
             return None
         sA, sB = (anc.best_start_ts, oth.best_start_ts) if first_is_anchor else (oth.best_start_ts, anc.best_start_ts)
-        rA = np.array([ref.dev_hz[ref.index_of(sA + ti)] if 0 <= ref.index_of(sA + ti) < len(ref.dev_hz) else np.nan for ti in t])
-        rB = np.array([ref.dev_hz[ref.index_of(sB + ti)] if 0 <= ref.index_of(sB + ti) < len(ref.dev_hz) else np.nan for ti in t])
+        rA, rB = ref.at(sA + t), ref.at(sB + t)
         eA, eB = dev - rA, dev - rB
         eA -= np.nanmedian(eA); eB -= np.nanmedian(eB)
         cA = np.concatenate([[0], np.nancumsum(eA ** 2)]); cB = np.concatenate([[0], np.nancumsum(eB ** 2)])
@@ -166,11 +172,11 @@ class Case:
         if not self.grid["hum_detected"]:
             return {"error": "No mains hum in this recording, so there is nothing to match."}
         s, e = parse_utc(start_utc).timestamp(), parse_utc(end_utc).timestamp()
-        ref = self._pick_ref(s, e)
-        if ref is None:
+        refs = self._refs_for(s, e)
+        if not refs:
             return {"error": f"No {self.grid['nominal_hz']} Hz reference data covers {start_utc} to {end_utc}.",
                     "available": [r.coverage() for r in self.references]}
-        s, e = max(s, ref.t0), min(e, ref.t_end - (self.trace.t[-1] - self.trace.t[0]))
+        s, e = max(s, refs[0].t0), min(e, max(r.t_end for r in refs) - (self.trace.t[-1] - self.trace.t[0]))
         if e <= s:
             return {"error": "The search window is shorter than the recording or outside the reference coverage."}
         t, dev = self.trace.t, self.trace.f - self.trace.nominal
@@ -183,23 +189,24 @@ class Case:
                 if pc[1] - pc[0] < 45 and len(pieces) > 1:
                     continue
                 ps = (t >= pc[0]) & (t <= pc[1])
-                mr = match(t[ps], dev[ps], ref, s, e)
+                mr = match(t[ps], dev[ps], refs, s, e)
                 if best is None or mr.false_match_prob < best[1].false_match_prob:
                     best = (pc, mr)
             if best is None:  # every piece is short: fall back to the longest
                 pc = max(pieces, key=lambda p: p[1] - p[0])
                 ps = (t >= pc[0]) & (t <= pc[1])
-                best = (pc, match(t[ps], dev[ps], ref, s, e))
+                best = (pc, match(t[ps], dev[ps], refs, s, e))
             return best
 
         pieces = self._pieces()
         longest, anchor = anchor_on(pieces)
         if len(pieces) == 1 and anchor.false_match_prob > 0.01 and not self.timeline_cuts:
-            cut = self._halves_test(ref, s, e)
+            cut = self._halves_test(refs, s, e)
             if cut:
                 self.timeline_cuts.append(cut)
                 pieces = self._pieces()
                 longest, anchor = anchor_on(pieces)
+        ref = anchor.ref  # the span the recording was placed in; everything after works within it
 
         piece_results = []
         joint = anchor.false_match_prob

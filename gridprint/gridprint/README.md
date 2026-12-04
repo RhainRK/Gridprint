@@ -20,7 +20,7 @@ Every plugged-in room hums faintly at the power grid's frequency. In Great Brita
 
 Gridprint reads that hum and matches it against the grid's record. That answers three questions about a recording:
 
-- **When was it really made?** Often to the second, found by searching a month of grid data.
+- **When was it really made?** Often to the second, found by searching every month of grid data it holds.
 - **Was it edited?** Gridprint finds cuts and measures how many seconds are missing.
 - **Where could it have been made?** A 60 Hz hum means a 60 Hz grid, such as North America's, not Britain's.
 
@@ -32,12 +32,16 @@ You need Python 3.10 or newer. ffmpeg is optional on your own computer: it's onl
 
 ```bash
 pip install -r requirements.txt
-python scripts/build_reference.py --months 2025-01     # real NESO grid data (one month)
+python scripts/build_reference.py --last 12           # real NESO grid data (the latest 12 months)
 python scripts/make_examples.py                        # five demo cases, rebuilt from that data
 python server.py                                       # then open http://127.0.0.1:7860
 ```
 
-If the automatic download fails, download the month's CSV yourself from the [NESO data portal](https://www.neso.energy/data-portal/system-frequency-data), then run `python scripts/build_reference.py --csv path/to/file.csv`.
+If the automatic download fails, download the months' CSVs yourself from the [NESO data portal](https://www.neso.energy/data-portal/system-frequency-data), then run `python scripts/build_reference.py --csv path/to/folder` (files or a folder of them).
+
+### How much grid data
+
+`build_reference.py` takes single months (`--months 2025-01`), ranges (`--months 2024-01:2024-12`), whole years (`--months 2024`) or the most recent months NESO has published (`--last 12`). Each month is about 3 MB on disk and 5 MB in memory. Months already saved are skipped, so rerunning a command fills in any that failed, and `--list` shows what NESO publishes and what you've saved. Gridprint joins consecutive months into one continuous record when it starts, so a recording that runs across midnight at the end of a month is still matched.
 
 To switch the AI agent on, set your keys before starting the server:
 
@@ -51,7 +55,7 @@ Without a key, Gridprint still runs every measurement and writes its report from
 ## How it works
 
 1. **Extract the hum** (`gridprint/enf.py`). The audio is reduced to 1 kHz. Every second, the spectrum is zoomed in on the 50, 100 and 150 Hz harmonics (chirp-z transform), and the peak is refined by interpolation. The harmonics are combined, weighted by signal-to-noise, because phones filter out 50 Hz and the higher harmonics often carry the signal.
-2. **Match it to the grid** (`gridprint/match.py`). The hum slides along a month of one-second grid data using overlap-add convolution. Each match is judged against every other alignment, then corrected for the look-elsewhere effect (searching a month gives chance thousands of tries). The result is a false-match probability, shown as plain odds.
+2. **Match it to the grid** (`gridprint/match.py`). The hum slides along every month of one-second grid data loaded, a day at a time, using overlap-add convolution, so memory use stays flat however many months there are. Each match is judged against every other alignment, then corrected for the look-elsewhere effect (searching a month gives chance thousands of tries; a year, millions). The result is a false-match probability, shown as plain odds.
 3. **Check for edits** (`gridprint/enf.py`, `gridprint/forensics.py`). There are two independent methods:
    - **Phase jumps.** A cut makes the hum's phase jump, and it only counts when several harmonics agree.
    - **Timeline placement.** Each part of the recording is placed on the grid timeline separately. Parts that don't join up reveal missing audio, and a change-point scan measures how much.
@@ -88,7 +92,7 @@ Past either AI limit, the analysis still runs in full; only the written report s
 ## Testing
 
 ```bash
-python -m pytest -q                         # 12 tests: physics, statistics, server, security, messy data
+python -m pytest -q                         # 22 tests: physics, statistics, server, security, messy data, many months
 python scripts/evaluate.py --trials 40      # accuracy on random recordings hidden in the grid data
 ```
 
@@ -97,7 +101,7 @@ The five demo cases are checked when they're built, so the walkthrough shows eac
 ## Limits, stated plainly
 
 - Gridprint needs mains hum. Battery devices outdoors, strong noise suppression and heavy compression can remove it. **Missing hum is not evidence of fakery.**
-- Short recordings (under about 2 minutes) may not be unique within a month of data. The odds of a coincidence say so honestly.
+- Short recordings (under about 2 minutes) may not be unique within the grid data searched, and the more data is loaded, the longer a recording needs to be to stand out: a year gives chance about twelve times more tries than a month. When a claim names a date, Gridprint tests that day first, which needs far less luck to mean something. The odds of a coincidence say so honestly.
 - A skilled forger could add an artificial hum, but matching it to the real grid record second by second is much harder.
 - The demo cases are synthesised: real grid frequency hidden in speech-band noise, which is the standard way ENF methods are tested. Real field recordings vary more.
 - Gridprint is an investigative aid, not an accredited forensic examination.

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import narrate
 from .forensics import Case
@@ -66,6 +66,34 @@ TOOLS = [
         "description": "Search the live web (Tavily) for context about the claim, e.g. when an event took place.",
         "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
 ]
+
+
+MONTHS = "january february march april may june july august september october november december".split()
+
+
+def claimed_date(claim: str) -> datetime | None:
+    """The first calendar date written in a claim ("16 January 2025", "January 16, 2025", "16/01/2025"), or None.
+    Numeric dates are read the UK way, day/month/year."""
+    c = (claim or "").lower()
+    for pat, order in ((r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(MONTHS) + r"),?\s+(\d{4})", "dmy"),
+                       (r"(" + "|".join(MONTHS) + r")\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", "mdy"),
+                       (r"(\d{1,2})/(\d{1,2})/(\d{4})", "uk")):
+        hit = re.search(pat, c)
+        if hit:
+            g = hit.groups()
+            try:
+                if order == "dmy":
+                    return datetime(int(g[2]), MONTHS.index(g[1]) + 1, int(g[0]))
+                if order == "mdy":
+                    return datetime(int(g[2]), MONTHS.index(g[0]) + 1, int(g[1]))
+                return datetime(int(g[2]), int(g[1]), int(g[0]))
+            except ValueError:
+                return None
+    return None
+
+
+def _iso(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _strip_think(text: str | None) -> str:
@@ -184,7 +212,15 @@ class Analyst:
         if a.get("mains_hum_detected"):
             refs = [r for r in cov["references"] if r["nominal_hz"] == a["grid_nominal_hz"]]
             if refs:
-                m = self._call("match_grid", {"start_utc": refs[0]["from_utc"], "end_utc": refs[0]["to_utc"]})
+                day = claimed_date(claim)
+                if day:  # test the claimed day first: a narrow search needs far fewer lucky tries to mean something
+                    local = day.replace(tzinfo=narrate.LONDON).astimezone(timezone.utc)
+                    m = self._call("match_grid", {"start_utc": _iso(local - timedelta(hours=2)),
+                                                  "end_utc": _iso(local + timedelta(hours=26))})
+                if m is None or "error" in m or m["combined_false_match_probability"] >= 0.01:
+                    m = self._call("match_grid", {"start_utc": min(r["from_utc"] for r in refs),
+                                                  "end_utc": max(r["to_utc"] for r in refs)})
+                    m = self.case.last_match or m  # the most convincing of the searches, as the plots show
         e = self._call("check_edits", {})
         return {"claim": claim, "analysis": a, "coverage": cov, "match": m, "edits": e}
 
@@ -226,24 +262,7 @@ class Analyst:
         when = found.strftime("%a %d %b %Y at %H:%M")
         gaps = [g for g in m.get("edits_implied_by_timeline", []) if g.get("seconds_missing")]
         edited = e.get("edit_suspected")
-        months = "january february march april may june july august september october november december".split()
-        claimed = None
-        for pat, order in ((r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(months) + r"),?\s+(\d{4})", "dmy"),
-                           (r"(" + "|".join(months) + r")\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", "mdy"),
-                           (r"(\d{1,2})/(\d{1,2})/(\d{4})", "uk")):
-            hit = re.search(pat, c)
-            if hit:
-                g = hit.groups()
-                try:
-                    if order == "dmy":
-                        claimed = datetime(int(g[2]), months.index(g[1]) + 1, int(g[0]))
-                    elif order == "mdy":
-                        claimed = datetime(int(g[2]), months.index(g[0]) + 1, int(g[1]))
-                    else:  # UK numeric dates are day/month/year
-                        claimed = datetime(int(g[2]), int(g[1]), int(g[0]))
-                except ValueError:
-                    claimed = None
-                break
+        claimed = claimed_date(claim)
         hit = claimed
         if hit:
             if claimed.date() != found.date():

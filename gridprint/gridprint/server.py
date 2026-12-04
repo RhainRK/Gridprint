@@ -20,9 +20,9 @@ from fastapi.staticfiles import StaticFiles
 from gridprint import narrate
 from gridprint.agent import Analyst
 from gridprint.forensics import Case
-from gridprint.reference import ReferenceSeries, parse_utc, synthetic_grid
+from gridprint.reference import ReferenceSeries, load_directory, parse_utc, synthetic_grid
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 ROOT = Path(__file__).parent
 WEB = ROOT / "web"
 MAX_UPLOAD = 60 * 1024 * 1024          # bytes
@@ -35,10 +35,9 @@ TITLES = {"voice-note": "A voice note", "alibi": "An alibi", "leaked-meeting": "
 
 
 def load_references() -> list[ReferenceSeries]:
-    refs = [ReferenceSeries.load(p) for p in sorted((ROOT / "data").glob("*.npz"))]
-    if any(not r.synthetic for r in refs):  # real grid data present: never mix in test data
-        refs = [r for r in refs if not r.synthetic]
-    return refs or [synthetic_grid(datetime(2025, 1, 1, tzinfo=timezone.utc), 31 * 86400)]
+    """Every file in data/, with consecutive months joined into continuous spans. Real grid data,
+    when present, replaces the synthetic test month entirely."""
+    return load_directory(ROOT / "data") or [synthetic_grid(datetime(2025, 1, 1, tzinfo=timezone.utc), 31 * 86400)]
 
 
 REFS = load_references()

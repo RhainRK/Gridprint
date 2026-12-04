@@ -10,7 +10,7 @@ Every room hums faintly at the power grid's frequency. In Great Britain that's a
 
 Gridprint reads that hum and matches it against the grid's record. That answers three questions about a recording:
 
-- **When was it really made?** Often to the second, found by searching a month of grid data.
+- **When was it really made?** Often to the second, found by searching every month of grid data it holds.
 - **Was it edited?** Gridprint finds cuts and measures how many seconds are missing.
 - **Where could it have been made?** A 60 Hz hum means a 60 Hz grid, such as North America's, not Britain's.
 
@@ -38,12 +38,16 @@ You need Python 3.10 or newer. ffmpeg is optional: it's only needed for MP3, M4A
 
 ```bash
 pip install -r requirements.txt
-python scripts/build_reference.py --months 2025-01     # load a month of real NESO grid data
+python scripts/build_reference.py --last 12           # load the latest 12 months of real NESO grid data
 python scripts/make_examples.py                        # rebuild the five demo cases from it
 python server.py                                       # then open http://127.0.0.1:7860
 ```
 
-If the automatic download fails, download the month's CSV from the [NESO data portal](https://www.neso.energy/data-portal/system-frequency-data) and run `python scripts/build_reference.py --csv path/to/file.csv`.
+If the automatic download fails, download the months' CSVs from the [NESO data portal](https://www.neso.energy/data-portal/system-frequency-data) and run `python scripts/build_reference.py --csv path/to/folder` (files or a folder of them).
+
+### How much grid data
+
+`build_reference.py` takes single months (`--months 2025-01`), ranges (`--months 2024-01:2024-12`), whole years (`--months 2024`) or the most recent months NESO has published (`--last 12`). Each month is about 3 MB on disk and 5 MB in memory. Months already saved are skipped, so rerunning a command fills in any that failed, and `--list` shows what NESO publishes and what you've saved. Gridprint joins consecutive months into one continuous record when it starts, so a recording that runs across midnight at the end of a month is still matched.
 
 To switch on the AI agent, set your keys before starting the server:
 
@@ -57,11 +61,11 @@ Without a key, Gridprint still runs every measurement and writes its report from
 ## How it works
 
 1. **Extract the hum** (`gridprint/enf.py`). The audio is reduced to 1 kHz. Every second, the spectrum is zoomed in on the 50, 100 and 150 Hz harmonics (chirp-z transform), and each peak is refined by interpolation. The harmonics are combined, weighted by signal-to-noise, because phones filter out 50 Hz and the higher harmonics often carry the signal.
-2. **Match it to the grid** (`gridprint/match.py`). The hum slides along a month of one-second grid data, a day at a time, using overlap-add convolution. Each match is judged against every other alignment, then corrected for the look-elsewhere effect (searching a month gives chance thousands of tries). The result is a false-match probability, shown as plain odds.
+2. **Match it to the grid** (`gridprint/match.py`). The hum slides along every month of one-second grid data loaded, a day at a time, using overlap-add convolution, so memory use stays flat however many months there are. Each match is judged against every other alignment, then corrected for the look-elsewhere effect (searching a month gives chance thousands of tries; a year, millions). The result is a false-match probability, shown as plain odds.
 3. **Check for edits** (`gridprint/enf.py`, `gridprint/forensics.py`). Two independent methods:
    - **Phase jumps.** A cut makes the hum's phase jump, and it only counts when several harmonics agree.
    - **Timeline placement.** Each part of the recording is placed on the grid timeline separately. Parts that don't join up reveal missing audio, and a change-point scan measures how much.
-4. **Investigate and explain** (`gridprint/agent.py`). Nemotron calls these tools through Nebius Token Factory, using OpenAI-compatible tool calling, plus Tavily to look up when an event named in a claim happened. It tests the claimed time first, widens the search if the claim fails, and writes the report. The model never touches the audio, and every number comes from tested code. If the model fails, a fixed pipeline takes over.
+4. **Investigate and explain** (`gridprint/agent.py`). Nemotron calls these tools through Nebius Token Factory, using OpenAI-compatible tool calling, plus Tavily to look up when an event named in a claim happened. It tests the claimed time first, widens the search if the claim fails, and writes the report. The model never touches the audio, and every number comes from tested code. If the model fails, a fixed pipeline takes over; it also tests a claimed date before searching everything.
 5. **Show the evidence** (`server.py`, `web/`). A FastAPI server streams each step to the browser as it happens. The front end is plain HTML, CSS and JavaScript with light and dark modes. Every report records the file's SHA-256 fingerprint, the data used and the searches run, so another analyst can check the work.
 
 ## Deploying for free on Render
@@ -71,7 +75,7 @@ Without a key, Gridprint still runs every measurement and writes its report from
 3. Add `NEBIUS_API_KEY` and `TAVILY_API_KEY` under **Environment Variables**.
 4. Click **Deploy**.
 
-Gridprint searches the grid data a day at a time, so it fits in the free tier's 512 MB of memory. The same container runs anywhere Docker runs:
+Gridprint searches the grid data a day at a time and holds it as 2-byte readings, so it fits in the free tier's 512 MB of memory even with a year loaded (about 370 MB at peak in testing). To give the live demo real data, run `build_reference.py` and `make_examples.py`, then commit the files in `data/` and `examples/`. The same container runs anywhere Docker runs:
 
 ```bash
 docker build -t gridprint . && docker run -p 7860:7860 -e NEBIUS_API_KEY=... gridprint
@@ -91,7 +95,7 @@ docker build -t gridprint . && docker run -p 7860:7860 -e NEBIUS_API_KEY=... gri
 ## Testing
 
 ```bash
-python -m pytest -q                         # 12 tests: physics, statistics, server, security, messy data
+python -m pytest -q                         # 22 tests: physics, statistics, server, security, messy data, many months
 python scripts/evaluate.py --trials 40      # accuracy on random recordings hidden in the grid data
 ```
 
@@ -101,7 +105,7 @@ The five demo cases are checked when they're built, so the walkthrough shows eac
 
 - **Gridprint needs mains hum.** Battery devices outdoors, strong noise suppression and heavy compression can remove it. Missing hum is not evidence of fakery.
 - **It can only date recordings within the grid data it holds.** NESO publishes a month at a time, about a month late, so very recent recordings can't be dated yet.
-- **Short recordings** (under about 2 minutes) may not be unique within a month of data. The odds of a coincidence say so honestly.
+- **Short recordings** (under about 2 minutes) may not be unique within the grid data searched, and the more data is loaded, the longer a recording needs to be to stand out: a year gives chance about twelve times more tries than a month. When a claim names a date, Gridprint tests that day first, which needs far less luck to mean something. The odds of a coincidence say so honestly.
 - **A skilled forger could add an artificial hum,** but matching it to the real grid record second by second is much harder.
 - **The demo cases are synthesised:** grid frequency hidden in speech-band noise, which is the standard way ENF methods are tested. Unless real NESO data has been loaded with `build_reference.py`, the demo uses a synthetic test month and labels its results that way. Real field recordings vary more.
 - **Gridprint is an investigative aid,** not an accredited forensic examination.

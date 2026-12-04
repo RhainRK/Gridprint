@@ -83,6 +83,9 @@ def detail(tool: str, args: dict, r) -> str:
         if gaps:
             g = gaps[0]
             return f"About {g['seconds_missing']:.0f} s missing at {mmss(g['at_recording_s'])}."
+        unknown = [g for g in r.get("timeline_gaps") or [] if g.get("amount_unknown")]
+        if unknown:
+            return f"Audio missing at {mmss(unknown[0]['at_recording_s'])}; how much can't be measured."
         if r.get("phase_discontinuities"):
             return f"Hum phase jumps at {mmss(r['phase_discontinuities'][0]['t_s'])}."
         return "None found. The hum runs continuously."

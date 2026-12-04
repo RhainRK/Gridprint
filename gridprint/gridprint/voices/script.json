@@ -1,0 +1,621 @@
+{
+  "about": "Dialogue for the five demo cases, spoken by ElevenLabs voices (scripts/make_voices.py). Every person and organisation here is fictional. Lines never name a date or weekday: scripts/make_examples.py picks each recording's date from the grid data. Each speaker gets a voice from your ElevenLabs account matching accent, gender and age; put a voice_id in to choose one yourself. A line of [\"pause\", seconds] adds a deliberate silence.",
+  "model_id": "eleven_flash_v2_5",
+  "speakers": {
+    "sam": {
+      "accent": "british",
+      "gender": "male",
+      "age": "young",
+      "voice_id": ""
+    },
+    "dean": {
+      "accent": "british",
+      "gender": "male",
+      "age": "middle",
+      "voice_id": ""
+    },
+    "kerry": {
+      "accent": "british",
+      "gender": "female",
+      "age": "middle",
+      "voice_id": ""
+    },
+    "helen": {
+      "accent": "british",
+      "gender": "female",
+      "age": "middle",
+      "voice_id": ""
+    },
+    "gareth": {
+      "accent": "british",
+      "gender": "male",
+      "age": "middle",
+      "voice_id": ""
+    },
+    "raj": {
+      "accent": "british",
+      "gender": "male",
+      "age": "young",
+      "voice_id": ""
+    },
+    "nadia": {
+      "accent": "british",
+      "gender": "female",
+      "age": "young",
+      "voice_id": ""
+    },
+    "richard": {
+      "accent": "british",
+      "gender": "male",
+      "age": "old",
+      "voice_id": ""
+    }
+  },
+  "cases": {
+    "voice-note": {
+      "seconds": 215,
+      "lines": [
+        [
+          "sam",
+          "Hey Jess, it's me. I tried calling but it went straight to voicemail, so I'm just going to ramble at you."
+        ],
+        [
+          "sam",
+          "Right. The landlord came round this morning about the boiler."
+        ],
+        [
+          "sam",
+          "He says the engineer can finally come, but only if one of us is in all day, and I've got that interview, so I really can't."
+        ],
+        [
+          "sam",
+          "Could you possibly work from home? Let me know and I'll text him back."
+        ],
+        [
+          "pause",
+          1.5
+        ],
+        [
+          "sam",
+          "Oh, and your mum rang the landline. She says hello, and she wants to know if we're still coming for lunch."
+        ],
+        [
+          "sam",
+          "I said probably, but I didn't promise anything, so that one's on you."
+        ],
+        [
+          "sam",
+          "The kitchen tap is still dripping, by the way. I've put a bowl under it, so don't knock it over."
+        ],
+        [
+          "sam",
+          "And the internet went off again last night for about an hour. I rang them, and apparently it's a fault in the area."
+        ],
+        [
+          "sam",
+          "They said it should be sorted soon, but they always say that."
+        ],
+        [
+          "pause",
+          1.5
+        ],
+        [
+          "sam",
+          "What else. Your parcel came. I signed for it and left it on your bed. It's really heavy."
+        ],
+        [
+          "sam",
+          "Please tell me it's not another set of weights, because there's genuinely no room left in the hallway."
+        ],
+        [
+          "sam",
+          "The council put a note through the door about the bins. Apparently we've been putting glass in the wrong one."
+        ],
+        [
+          "sam",
+          "I honestly didn't know there was a difference, but there you go. I've moved the box out by the gate so we don't forget."
+        ],
+        [
+          "pause",
+          1.0
+        ],
+        [
+          "sam",
+          "Also, it's Priya's birthday soon. Do you want to go halves on something?"
+        ],
+        [
+          "sam",
+          "I was thinking a plant, but she killed the last one in about a week, so maybe a candle. A nice one."
+        ],
+        [
+          "sam",
+          "Oh, and I fixed the wobbly shelf. Four screws and about an hour of swearing. You're welcome."
+        ],
+        [
+          "sam",
+          "Speaking of the hallway, the shower is leaking onto the floor again. Use the one downstairs in the morning, the upstairs one is basically a paddling pool."
+        ],
+        [
+          "sam",
+          "I've told the landlord about that as well. He went very quiet, which I'm choosing to take as a good sign."
+        ],
+        [
+          "pause",
+          1.0
+        ],
+        [
+          "sam",
+          "Next-door's dog has been barking all afternoon. I think they're away, so if it keeps going tonight, I might knock on the other side and ask if anyone's checking on it."
+        ],
+        [
+          "sam",
+          "And whose turn is it on the cleaning rota? Because I'm fairly sure it's yours, and I'm fairly sure the bathroom knows it too."
+        ],
+        [
+          "sam",
+          "Tom says hi, by the way. He's moving to Leeds for that job, so we should do a proper goodbye thing before he goes."
+        ],
+        [
+          "sam",
+          "Right, I'm heading out to meet Tom for a coffee, and then I'll do the big shop on the way back."
+        ],
+        [
+          "sam",
+          "If you want anything, text me. We need milk, bread, washing up liquid, and those bin bags that actually fit the bin."
+        ],
+        [
+          "sam",
+          "Okay, that's everything. Call me back when you get this. Bye."
+        ]
+      ]
+    },
+    "alibi": {
+      "seconds": 215,
+      "lines": [
+        [
+          "kerry",
+          "Hello?"
+        ],
+        [
+          "dean",
+          "Kerry, it's me. Have you got a minute?"
+        ],
+        [
+          "kerry",
+          "Dean! Yeah, go on. You sound tired."
+        ],
+        [
+          "dean",
+          "I'm fine. I'm just at home, sat on the sofa. I've not moved all day, to be honest."
+        ],
+        [
+          "kerry",
+          "Lucky you. I've been running round after the kids since seven this morning."
+        ],
+        [
+          "dean",
+          "How are they?"
+        ],
+        [
+          "kerry",
+          "Loud. Ellie's got a cold, so she's milking it, obviously. Lots of toast and cartoons."
+        ],
+        [
+          "dean",
+          "Give her a hug from her uncle. Listen, I was ringing about Mum's birthday."
+        ],
+        [
+          "kerry",
+          "Oh, yes. Have you thought about it?"
+        ],
+        [
+          "dean",
+          "I was thinking we could book that Italian place she likes, the one by the river."
+        ],
+        [
+          "kerry",
+          "She'd love that. Can we get a table for eight, though? It's tiny."
+        ],
+        [
+          "dean",
+          "I'll ring them tomorrow. If not, there's the pub with the garden. She liked that too."
+        ],
+        [
+          "kerry",
+          "True. And the present?"
+        ],
+        [
+          "dean",
+          "I've ordered a photo book. All the old holiday pictures, the caravan, the lot."
+        ],
+        [
+          "kerry",
+          "Not the one of me with the terrible fringe."
+        ],
+        [
+          "dean",
+          "Especially that one. It's on the cover."
+        ],
+        [
+          "kerry",
+          "I will never forgive you. What's that noise?"
+        ],
+        [
+          "dean",
+          "That's the washing machine. It's on the spin cycle. It sounds like it's about to take off."
+        ],
+        [
+          "kerry",
+          "You need a new one. That thing's older than Ellie."
+        ],
+        [
+          "dean",
+          "I know, I know. Hang on, the kettle's just boiled. Do you want to hear about my exciting evening?"
+        ],
+        [
+          "kerry",
+          "Go on, then."
+        ],
+        [
+          "dean",
+          "Beans on toast and the football. That's it. That's the whole plan."
+        ],
+        [
+          "kerry",
+          "Living the dream."
+        ],
+        [
+          "dean",
+          "Don't knock it. How's work, anyway? Still doing the late shifts?"
+        ],
+        [
+          "kerry",
+          "Two a week now, which is better. The new manager actually listens, which makes a change."
+        ],
+        [
+          "dean",
+          "That's good. You were going to quit at one point."
+        ],
+        [
+          "kerry",
+          "I know. I'm glad I didn't. How's the car? Did the garage ever ring you back?"
+        ],
+        [
+          "dean",
+          "Finally. It's the clutch. Four hundred quid, apparently, so that's my birthday present to myself sorted."
+        ],
+        [
+          "kerry",
+          "Ouch. You can borrow mine for the weekend if you need it."
+        ],
+        [
+          "dean",
+          "Thanks. I might take you up on that. I've got to get the tip run done at some point."
+        ],
+        [
+          "kerry",
+          "Is that the old wardrobe? It's been in your hallway since the summer."
+        ],
+        [
+          "dean",
+          "It's become a feature. I hang my coat on it now."
+        ],
+        [
+          "kerry",
+          "You're hopeless. Oh, did you see the score earlier?"
+        ],
+        [
+          "dean",
+          "Don't. I had it on in the background. We were two up and still managed to draw."
+        ],
+        [
+          "kerry",
+          "Typical. Right, I'd better go, Ellie's shouting for me."
+        ],
+        [
+          "pause",
+          0.8
+        ],
+        [
+          "dean",
+          "No worries. I'll message you once I've booked the restaurant."
+        ],
+        [
+          "kerry",
+          "Lovely. Speak soon. Love you."
+        ],
+        [
+          "dean",
+          "Love you too. Bye."
+        ]
+      ]
+    },
+    "leaked-meeting": {
+      "seconds": 265,
+      "lines": [
+        [
+          "helen",
+          "Okay, let's make a start. Thanks for coming in at short notice."
+        ],
+        [
+          "helen",
+          "This is about the inspection at the Northgate site. Gareth, do you want to run us through it?"
+        ],
+        [
+          "gareth",
+          "Sure. The inspector was on site for most of the morning. He looked at the cladding on the east side, the fire doors and the stairwells."
+        ],
+        [
+          "gareth",
+          "The stairwells were fine. The fire doors, two of them had gaps that were too wide, but that's a quick fix."
+        ],
+        [
+          "helen",
+          "And the cladding?"
+        ],
+        [
+          "gareth",
+          "That's the problem. He wasn't happy with the fixings, and he's asked for the test certificates for the panels."
+        ],
+        [
+          "raj",
+          "Which we don't have yet, because the supplier still hasn't sent them."
+        ],
+        [
+          "helen",
+          "How long have we been chasing them?"
+        ],
+        [
+          "raj",
+          "About six weeks. I've emailed every few days. They keep saying the paperwork is with their head office."
+        ],
+        [
+          "helen",
+          "So what happens if we can't produce them?"
+        ],
+        [
+          "gareth",
+          "Worst case, he won't sign off the east side, and the client can't move people in."
+        ],
+        [
+          "raj",
+          "And the contract has penalties for every week we're late. They're not small."
+        ],
+        [
+          "helen",
+          "Right. Let's be careful here. Nobody is to tell the client anything until we know the facts."
+        ],
+        [
+          "gareth",
+          "Agreed. But we can't sit on it for long. Their project manager is on site every morning."
+        ],
+        [
+          "helen",
+          "Raj, can you get the supplier on the phone today? Not email. An actual phone call."
+        ],
+        [
+          "raj",
+          "I'll try. If they still can't send the certificates, do we test the panels ourselves?"
+        ],
+        [
+          "gareth",
+          "We could. An independent lab would take two or three weeks, and it's not cheap."
+        ],
+        [
+          "helen",
+          "Get me a quote anyway. I'd rather spend the money than guess."
+        ],
+        [
+          "pause",
+          1.0
+        ],
+        [
+          "helen",
+          "Gareth, what about the fixings? Is that a design issue or how they were installed?"
+        ],
+        [
+          "gareth",
+          "Installation, I think. Some of the brackets are spaced further apart than the drawings say."
+        ],
+        [
+          "helen",
+          "Which subcontractor did that section?"
+        ],
+        [
+          "gareth",
+          "The same team that did the car park. I've asked their supervisor to come in."
+        ],
+        [
+          "raj",
+          "Should we photograph everything now, before anyone touches it?"
+        ],
+        [
+          "helen",
+          "Yes. Good idea. Every bracket on the east side, with measurements."
+        ],
+        [
+          "helen",
+          "And keep a log of every call and every email. If this ends up in a dispute, we need a record."
+        ],
+        [
+          "gareth",
+          "I'll start on that this afternoon."
+        ],
+        [
+          "raj",
+          "What do we tell the insurers? The policy says we have to notify them of anything that might lead to a claim."
+        ],
+        [
+          "helen",
+          "Then we notify them. Better early than late. Raj, can you find the policy wording and draft something for me to look at?"
+        ],
+        [
+          "raj",
+          "Will do. I'll have it to you by the end of the day."
+        ],
+        [
+          "gareth",
+          "What about the programme? If the east side slips, the landscaping and the final clean slip with it."
+        ],
+        [
+          "helen",
+          "Can we bring anything forward on the west side to fill the gap?"
+        ],
+        [
+          "gareth",
+          "Some of the internal fit-out, maybe. The flooring team could start a week early if the screed is dry."
+        ],
+        [
+          "helen",
+          "Check with them. I don't want people standing around waiting."
+        ],
+        [
+          "raj",
+          "And the client's monthly report? It's due at the end of next week."
+        ],
+        [
+          "helen",
+          "It'll say exactly what we know at that point. No more, no less. I'll write that section myself."
+        ],
+        [
+          "gareth",
+          "Fair enough."
+        ],
+        [
+          "helen",
+          "Okay. Let's meet again once we've heard from the supplier. Thank you, both."
+        ]
+      ]
+    },
+    "whistleblower": {
+      "seconds": 215,
+      "lines": [
+        [
+          "nadia",
+          "Okay. It's recording. Sorry, I have to keep my voice down. There are still people on the floor."
+        ],
+        [
+          "nadia",
+          "You asked me to put it in my own words, so here goes."
+        ],
+        [
+          "nadia",
+          "I've worked on the desk for nearly four years. For the first three, it was completely normal."
+        ],
+        [
+          "nadia",
+          "Then, last spring, the numbers stopped making sense. Positions were being moved between books at the end of each month."
+        ],
+        [
+          "nadia",
+          "Moved out just before the reports were run, and moved back a few days later."
+        ],
+        [
+          "pause",
+          1.5
+        ],
+        [
+          "nadia",
+          "At first I thought it was a system problem. I raised it with my manager, and he told me to leave it with him."
+        ],
+        [
+          "nadia",
+          "A week later I was taken off the reconciliation work altogether. No explanation."
+        ],
+        [
+          "nadia",
+          "I kept copies of the reports from before and after. I've got about sixty of them now, all dated."
+        ],
+        [
+          "nadia",
+          "There are emails too. One of them literally says, make sure this is gone before the auditors arrive."
+        ],
+        [
+          "pause",
+          1.0
+        ],
+        [
+          "nadia",
+          "I'm not doing this because I'm angry. I'm doing it because the people whose pensions sit in these funds have no idea."
+        ],
+        [
+          "nadia",
+          "If the losses are as big as I think they are, it'll come out eventually, and they'll be the ones who pay for it."
+        ],
+        [
+          "nadia",
+          "I've thought about going to compliance, but the head of compliance plays golf with my manager every weekend."
+        ],
+        [
+          "nadia",
+          "I don't trust anyone in this building any more. That's the honest truth."
+        ],
+        [
+          "pause",
+          1.0
+        ],
+        [
+          "nadia",
+          "The first time I noticed, it was a few hundred thousand. By the summer, it was tens of millions, every single month."
+        ],
+        [
+          "nadia",
+          "Always the same pattern. Out on the last working day, back in on the third or fourth."
+        ],
+        [
+          "nadia",
+          "Two other people on the desk must know. One of them actually asked me once if I'd noticed anything odd, and then changed the subject."
+        ],
+        [
+          "pause",
+          1.0
+        ],
+        [
+          "nadia",
+          "I went to HR about something unrelated, and they asked me, out of nowhere, if I was happy in my role."
+        ],
+        [
+          "nadia",
+          "Maybe that's paranoia. But I started taking the documents home on paper after that, not on anything they can track."
+        ],
+        [
+          "nadia",
+          "What I need from you is a guarantee that my name stays out of it. I've got a mortgage and two kids."
+        ],
+        [
+          "nadia",
+          "I'll send you the documents through the secure link you gave me. Please don't contact me on my work phone."
+        ],
+        [
+          "nadia",
+          "Someone's coming. I have to stop. I'll be in touch."
+        ]
+      ]
+    },
+    "ceo-voicemail": {
+      "seconds": 48,
+      "lines": [
+        [
+          "richard",
+          "Hi Claire, it's Richard. Listen, I need a favour, and it's urgent."
+        ],
+        [
+          "richard",
+          "We're closing the supplier deal I mentioned, and the payment has to go out before end of day, or we lose it."
+        ],
+        [
+          "richard",
+          "Mark in finance will send you the account details in the next few minutes. Please process it straight away."
+        ],
+        [
+          "richard",
+          "Keep this between us for now. It's commercially sensitive, and I don't want it all over the office."
+        ],
+        [
+          "richard",
+          "I'm about to board, so I won't be able to pick up. Just get it done, and I'll explain when I land. Thanks."
+        ]
+      ]
+    }
+  }
+}

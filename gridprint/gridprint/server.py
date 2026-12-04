@@ -20,9 +20,9 @@ from fastapi.staticfiles import StaticFiles
 from gridprint import narrate
 from gridprint.agent import Analyst
 from gridprint.forensics import Case
-from gridprint.reference import ReferenceSeries, parse_utc, synthetic_grid
+from gridprint.reference import ReferenceSeries, load_directory, parse_utc, synthetic_grid
 
-VERSION = "1.0.0"
+VERSION = "1.3.0"
 ROOT = Path(__file__).parent
 WEB = ROOT / "web"
 MAX_UPLOAD = 60 * 1024 * 1024          # bytes
@@ -35,10 +35,9 @@ TITLES = {"voice-note": "A voice note", "alibi": "An alibi", "leaked-meeting": "
 
 
 def load_references() -> list[ReferenceSeries]:
-    refs = [ReferenceSeries.load(p) for p in sorted((ROOT / "data").glob("*.npz"))]
-    if any(not r.synthetic for r in refs):  # real grid data present: never mix in test data
-        refs = [r for r in refs if not r.synthetic]
-    return refs or [synthetic_grid(datetime(2025, 1, 1, tzinfo=timezone.utc), 31 * 86400)]
+    """Every file in data/, with consecutive months joined into continuous spans. Real grid data,
+    when present, replaces the synthetic test month entirely."""
+    return load_directory(ROOT / "data") or [synthetic_grid(datetime(2025, 1, 1, tzinfo=timezone.utc), 31 * 86400)]
 
 
 REFS = load_references()
@@ -164,8 +163,11 @@ def build_payload(case: Case, analyst: Analyst, report: str, claim: str = "", el
         stats["grid_note"] = "Britain and Europe’s frequency" if nom == 50 else "North America’s frequency, not Britain’s"
         edits = case.check_edits()
         gaps = [g for g in edits.get("timeline_gaps") or [] if g.get("seconds_missing")]
+        unknown = [g for g in edits.get("timeline_gaps") or [] if g.get("amount_unknown")]
         if gaps:
             stats["cuts"], stats["cuts_note"] = f"{gaps[0]['seconds_missing']:.0f} s", f"Missing at {narrate.mmss(gaps[0]['at_recording_s'])}"
+        elif unknown:
+            stats["cuts"], stats["cuts_note"] = "Yes", f"At {narrate.mmss(unknown[0]['at_recording_s'])}, amount unknown"
         elif edits.get("phase_discontinuities"):
             j = edits["phase_discontinuities"]
             stats["cuts"], stats["cuts_note"] = str(len(j)), f"First at {narrate.mmss(j[0]['t_s'])}"
@@ -245,7 +247,8 @@ def examples():
         return JSONResponse([])
     items = json.loads(f.read_text())
     return [{"title": e.get("title") or TITLES.get(Path(e["file"]).stem, Path(e["file"]).stem),
-             "claim": e["claim"], "url": f"/examples/{e['file']}", "file": e["file"]} for e in items]
+             "claim": e["claim"], "url": f"/examples/{e['file']}", "file": e["file"],
+             "voices": e.get("voices")} for e in items]
 
 
 def _sse(event: str, data) -> str:

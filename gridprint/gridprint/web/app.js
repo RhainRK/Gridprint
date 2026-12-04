@@ -29,7 +29,7 @@
   const ui = {
     drop: $("#drop"), input: $("#fileInput"), fileRow: $("#fileRow"), fileName: $("#fileName"), fileSize: $("#fileSize"),
     player: $("#player"), clear: $("#clearFile"), claim: $("#claim"), go: $("#go"), goHint: $("#goHint"),
-    cases: $("#cases"), casesSection: $(".cases"), run: $("#run"), steps: $("#steps"),
+    cases: $("#cases"), casesSection: $(".cases"), casesCredit: $("#casesCredit"), run: $("#run"), steps: $("#steps"),
     verdict: $("#verdict"), vLabel: $("#vLabel"), vReason: $("#vReason"),
     matchCard: $("#matchCard"), matchChart: $("#matchChart"), matchNote: $("#matchNote"), legMiss: $("#legMiss"),
     stats: $("#stats"), humCard: $("#humCard"), humChart: $("#humChart"), humNote: $("#humNote"),
@@ -136,6 +136,7 @@
         });
         return b;
       }));
+      ui.casesCredit.hidden = !list.some((c) => c.voices === "ElevenLabs");
     } catch (e) { ui.casesSection.hidden = true; }
   }
 

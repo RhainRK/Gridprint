@@ -2,7 +2,7 @@
 
 **When was it really recorded?**
 
-**Live demo:** gridprint.onrender.com  · **Video:** https://youtu.be/Gr8nNl7ROj8?is=8vS1I-ek_gPApdgJ
+**Live demo:** https://gridprint.onrender.com  · **Video:** https://youtu.be/Gr8nNl7ROj8?is=8vS1I-ek_gPApdgJ
 
 ![Gridprint: the hum in a recording, laid on the power grid's own record](web/og.png)
 

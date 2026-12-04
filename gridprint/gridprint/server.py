@@ -22,7 +22,7 @@ from gridprint.agent import Analyst
 from gridprint.forensics import Case
 from gridprint.reference import ReferenceSeries, load_directory, parse_utc, synthetic_grid
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ROOT = Path(__file__).parent
 WEB = ROOT / "web"
 MAX_UPLOAD = 60 * 1024 * 1024          # bytes
@@ -244,7 +244,8 @@ def examples():
         return JSONResponse([])
     items = json.loads(f.read_text())
     return [{"title": e.get("title") or TITLES.get(Path(e["file"]).stem, Path(e["file"]).stem),
-             "claim": e["claim"], "url": f"/examples/{e['file']}", "file": e["file"]} for e in items]
+             "claim": e["claim"], "url": f"/examples/{e['file']}", "file": e["file"],
+             "voices": e.get("voices")} for e in items]
 
 
 def _sse(event: str, data) -> str:

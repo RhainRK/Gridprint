@@ -52,6 +52,21 @@ export TAVILY_API_KEY=...      # optional: lets the agent look up when an event 
 
 Without a key, Gridprint still runs every measurement and writes its report from a built-in template.
 
+### Demo voices
+
+The five demo cases can speak with real voices instead of speech-like noise. The dialogue is in `voices/script.json`; every person and organisation in it is fictional.
+
+```bash
+export ELEVENLABS_API_KEY=...                  # Windows PowerShell: $env:ELEVENLABS_API_KEY="..."
+python scripts/make_voices.py --dry-run        # the plan, the voices it picked and the credit cost
+python scripts/make_voices.py                  # generate (asks before spending credits)
+python scripts/make_examples.py                # rebuild the demo cases with the new voices
+```
+
+`make_voices.py` picks voices from your ElevenLabs account to match each speaker's accent, gender and age; put a `voice_id` into `script.json` to choose one yourself (`--list-voices` shows what you have). The whole set is about 9,900 characters, about 5,000 credits on the default Flash v2.5 model, which fits the free plan's 10,000 a month. Lines are saved in `voices/cache/`, so reruns only pay for lines you change. Commit the finished tracks in `voices/` and anyone can rebuild the demo cases without a key.
+
+The voices are filtered to the band phone audio uses (from 150 Hz; the call and the voicemail get the telephone band, 300–3400 Hz). That's deliberate: full-range speech, especially a man's voice, sits right on the hum's 100 and 150 Hz harmonics and drowns it (see the limits below).
+
 ## How it works
 
 1. **Extract the hum** (`gridprint/enf.py`). The audio is reduced to 1 kHz. Every second, the spectrum is zoomed in on the 50, 100 and 150 Hz harmonics (chirp-z transform), and the peak is refined by interpolation. The harmonics are combined, weighted by signal-to-noise, because phones filter out 50 Hz and the higher harmonics often carry the signal.
@@ -92,7 +107,7 @@ Past either AI limit, the analysis still runs in full; only the written report s
 ## Testing
 
 ```bash
-python -m pytest -q                         # 22 tests: physics, statistics, server, security, messy data, many months
+python -m pytest -q                         # 27 tests and 1 known limit: physics, statistics, server, security, messy data, many months, voices
 python scripts/evaluate.py --trials 40      # accuracy on random recordings hidden in the grid data
 ```
 
@@ -103,10 +118,12 @@ The five demo cases are checked when they're built, so the walkthrough shows eac
 - Gridprint needs mains hum. Battery devices outdoors, strong noise suppression and heavy compression can remove it. **Missing hum is not evidence of fakery.**
 - Short recordings (under about 2 minutes) may not be unique within the grid data searched, and the more data is loaded, the longer a recording needs to be to stand out: a year gives chance about twelve times more tries than a month. When a claim names a date, Gridprint tests that day first, which needs far less luck to mean something. The odds of a coincidence say so honestly.
 - A skilled forger could add an artificial hum, but matching it to the real grid record second by second is much harder.
-- The demo cases are synthesised: real grid frequency hidden in speech-band noise, which is the standard way ENF methods are tested. Real field recordings vary more.
+- The demo cases are synthesised: real grid frequency hidden under fictional dialogue spoken by ElevenLabs voices (or speech-band noise, if you haven't generated voices), which is the standard way ENF methods are tested. Real field recordings vary more.
+- Full-range speech can drown the hum. A man's voice puts energy right on the 100 and 150 Hz harmonics Gridprint reads. In testing, a full-range male voice over a hum 40 dB down left recordings undatable; the same voice filtered like phone audio (from 150 Hz) was dated every time. Phone calls and many phone recordings are band-limited like this anyway.
 - Gridprint is an investigative aid, not an accredited forensic examination.
 
 ## Data and licence
 
 - **Grid frequency:** NESO Data Portal, under the NESO Open Data Licence v1.0. *Supported by National Energy SO Open Data.* Gridprint is not endorsed by NESO.
+- **Demo voices:** generated with [ElevenLabs](https://elevenlabs.io). The people in them are fictional.
 - **Code:** MIT licence (see `LICENSE`).

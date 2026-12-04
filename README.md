@@ -6,7 +6,7 @@
 
 ![Gridprint: the hum in a recording, laid on the power grid's own record](web/og.png)
 
-Every plugged-in room hums faintly at the power grid's frequency. In Great Britain that's about 50 Hz, but never exactly: it drifts by a few hundredths of a hertz every second as demand rises and falls. The drift is identical across the whole country, and the grid operator, NESO, publishes it second by second. Microphones record the hum, even when you can't hear it.
+Every room hums faintly at the power grid's frequency. In Great Britain that's about 50 Hz, but never exactly: it drifts by a few hundredths of a hertz every second as demand rises and falls. The drift is identical across the whole country, and the grid operator, NESO, publishes it second by second. Microphones record the hum, even when you can't hear it.
 
 Gridprint reads that hum and matches it against the grid's record. That answers three questions about a recording:
 
